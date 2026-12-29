@@ -1,0 +1,55 @@
+from pathlib import Path
+import joblib
+import pandas as pd
+import torch
+from src.config import TARGET_METRICS
+from src.pipelines.train_pipeline import SmallLSTM
+from src.utils.hopsworks_io import get_best_model_record, read_fg, upsert_fg
+from src.utils.time_utils import utc_now_hour
+
+
+def forecast_node(state: dict) -> dict:
+    ts = utc_now_hour()
+    df = read_fg("weather_features")
+    if df.empty:
+        return {**state, "timestamp_utc": ts.isoformat(), "forecasts": {}}
+
+    latest = df.sort_values("timestamp_utc").tail(1)
+    forecasts: dict[str, float] = {}
+    ledger_rows = []
+
+    for metric in TARGET_METRICS:
+        model_rec, _ = get_best_model_record(metric)
+        if model_rec is None:
+            continue
+        model_dir = Path(model_rec.download())
+        bundle = joblib.load(model_dir / "bundle.joblib")
+        cols = bundle["feature_columns"]
+        X_scaled = bundle["scaler"].transform(latest[cols].fillna(0.0))
+
+        fam = bundle["model_family"]
+        if fam == "random_forest":
+            pred = float(bundle["model"].predict(X_scaled)[0])
+        elif fam == "sarimax":
+            pred = float(bundle["model"].forecast(steps=24)[-1])
+        elif fam == "lstm":
+            net = SmallLSTM(input_dim=bundle["input_dim"])
+            net.load_state_dict(bundle["lstm_state_dict"])
+            net.eval()
+            with torch.no_grad():
+                pred = float(net(torch.tensor(X_scaled, dtype=torch.float32).unsqueeze(1)).item())
+        else:
+            continue
+
+        forecasts[metric] = round(pred, 2)
+        ledger_rows.append({
+            "timestamp_utc": ts,
+            "metric": metric,
+            "forecast_24h": round(pred, 2),
+            "model_family": fam,
+        })
+
+    if ledger_rows:
+        upsert_fg("forecast_ledger", pd.DataFrame(ledger_rows), primary_key=["timestamp_utc", "metric"])
+
+    return {**state, "timestamp_utc": ts.isoformat(), "forecasts": forecasts}
