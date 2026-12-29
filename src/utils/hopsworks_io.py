@@ -1,0 +1,72 @@
+import json
+from pathlib import Path
+from typing import Any
+import hopsworks
+import pandas as pd
+from src.config import SETTINGS
+
+
+def get_project():
+    return hopsworks.login(
+        api_key_value=SETTINGS.hopsworks_api_key,
+        project=SETTINGS.hopsworks_project,
+    )
+
+
+def get_fs():
+    return get_project().get_feature_store()
+
+
+def get_mr():
+    return get_project().get_model_registry()
+
+
+def upsert_fg(name: str, df: pd.DataFrame, primary_key: list[str], event_time: str = "timestamp_utc", version: int = 1):
+    fs = get_fs()
+    fg = fs.get_or_create_feature_group(
+        name=name,
+        version=version,
+        primary_key=primary_key,
+        event_time=event_time,
+        description=f"AgentWeather {name} store",
+    )
+    fg.insert(df, write_options={"wait_for_job": False})
+    return fg
+
+
+def read_fg(name: str, version: int = 1) -> pd.DataFrame:
+    fs = get_fs()
+    try:
+        fg = fs.get_feature_group(name=name, version=version)
+        return fg.read()
+    except Exception:
+        return pd.DataFrame()
+
+
+def get_best_model_record(metric: str) -> tuple[Any, dict] | tuple[None, None]:
+    mr = get_mr()
+    model_name = f"agentweather_{metric}"
+    try:
+        models = mr.get_models(name=model_name)
+        if not models:
+            return None, None
+        best = min(models, key=lambda m: m.training_metrics.get("val_rmse", float("inf")))
+        return best, best.training_metrics
+    except Exception:
+        return None, None
+
+
+def register_model(metric: str, local_dir: Path, metrics: dict[str, float]):
+    mr = get_mr()
+    model = mr.python.create_model(
+        name=f"agentweather_{metric}",
+        metrics=metrics,
+        description=f"Best 24h-ahead model for {metric}",
+    )
+    model.save(str(local_dir))
+    return model
+
+
+def save_json_artifact(path: Path, data: dict):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, indent=2, default=str), encoding="utf-8")

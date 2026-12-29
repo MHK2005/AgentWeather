@@ -1,0 +1,15 @@
+pandas==2.2.2
+numpy==1.26.4
+requests==2.32.3
+python-dotenv==1.0.1
+scikit-learn==1.5.1
+statsmodels==0.14.2
+torch==2.4.0
+hopsworks==4.1.2
+langgraph==0.2.28
+groq==0.11.0
+shap==0.46.0
+scipy==1.14.0
+joblib==1.4.2
+streamlit==1.38.0
+plotly==5.23.0

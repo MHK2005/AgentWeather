@@ -1,0 +1,17 @@
+name: Hourly Feature Pipeline
+on:
+  schedule:
+    - cron: "15 * * * *"
+  workflow_dispatch:
+
+jobs:
+  ingest-and-features:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -r requirements-features.txt
+      - run: python -m src.pipelines.backfill --incremental
+      - run: python -m src.pipelines.features
