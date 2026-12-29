@@ -29,18 +29,18 @@ HAZARD_THRESHOLDS = {
 
 @dataclass(frozen=True)
 class Settings:
-    city_name: str = os.getenv("CITY_NAME", "Karachi")
+    city_name: str = os.getenv("CITY_NAME", "Karachi").strip()
     lat: float = float(os.getenv("CITY_LAT", "24.8607"))
     lon: float = float(os.getenv("CITY_LON", "67.0011"))
-    openweather_api_key: str = os.getenv("OPENWEATHER_API_KEY", "")
-    aqicn_api_key: str = os.getenv("AQICN_API_KEY", "")
-    hopsworks_api_key: str = os.getenv("HOPSWORKS_API_KEY", "")
-    hopsworks_project: str = os.getenv("HOPSWORKS_PROJECT", "agentweather")
-    groq_api_key: str = os.getenv("GROQ_API_KEY", "")
-    groq_model: str = os.getenv("GROQ_MODEL", "llama-3.1-8b-instant")
-    github_token: str = os.getenv("GITHUB_TOKEN", "")
-    github_repo: str = os.getenv("GITHUB_REPO", "")
-    # Drift thresholds
+    openweather_api_key: str = os.getenv("OPENWEATHER_API_KEY", "").strip()
+    aqicn_api_key: str = os.getenv("AQICN_API_KEY", "").strip()
+    hopsworks_host: str = os.getenv("HOPSWORKS_HOST", "c.app.hopsworks.ai").strip()
+    hopsworks_api_key: str = os.getenv("HOPSWORKS_API_KEY", "").strip()
+    hopsworks_project: str = os.getenv("HOPSWORKS_PROJECT", "agentweather").strip()
+    groq_api_key: str = os.getenv("GROQ_API_KEY", "").strip()
+    groq_model: str = os.getenv("GROQ_MODEL", "llama-3.1-8b-instant").strip()
+    github_token: str = os.getenv("GITHUB_TOKEN", "").strip()
+    github_repo: str = os.getenv("GITHUB_REPO", "").strip()
     data_drift_ks_threshold: float = 0.25
     model_drift_mae_ratio: float = 1.35
 
