@@ -1,0 +1,36 @@
+# Byte-compiled / virtual environments
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+venv/
+ENV/
+env/
+
+# Environment variables & secrets
+.env
+.env.*
+!.env.example
+
+# Local artifacts, caches & data
+artifacts/
+*.parquet
+*.joblib
+*.pt
+*.pth
+*.ckpt
+*.log
+.DS_Store
+Thumbs.db
+
+# Jupyter / editors
+.ipynb_checkpoints/
+.vscode/
+.idea/
+
+# Hopsworks / build caches
+*.egg-info/
+build/
+dist/
