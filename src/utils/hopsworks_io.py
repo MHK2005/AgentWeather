@@ -21,7 +21,13 @@ def get_mr():
     return get_project().get_model_registry()
 
 
-def upsert_fg(name: str, df: pd.DataFrame, primary_key: list[str], event_time: str = "timestamp_utc", version: int = 1):
+def upsert_fg(
+    name: str,
+    df: pd.DataFrame,
+    primary_key: list[str],
+    event_time: str = "timestamp_utc",
+    version: int = 1,
+):
     fs = get_fs()
     fg = fs.get_or_create_feature_group(
         name=name,
@@ -29,6 +35,7 @@ def upsert_fg(name: str, df: pd.DataFrame, primary_key: list[str], event_time: s
         primary_key=primary_key,
         event_time=event_time,
         description=f"AgentWeather {name} store",
+        online_enabled=False,
     )
     fg.insert(df, write_options={"wait_for_job": False})
     return fg
