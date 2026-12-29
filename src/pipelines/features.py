@@ -2,11 +2,16 @@ import numpy as np
 import pandas as pd
 from src.config import TARGET_METRICS
 
+def normalize_utc_us(series: pd.Series) -> pd.Series:
+    ts = pd.to_datetime(series, utc=True)
+    if hasattr(ts.dt, "as_unit"):
+        return ts.dt.as_unit("us")
+    return ts.astype("datetime64[us, UTC]")
 
 def impute_causal(df: pd.DataFrame) -> pd.DataFrame:
-    """Documented imputation: sort UTC ascending, forward-fill short sensor gaps only,
-    then fill remaining leading nulls with column median."""
-    out = df.sort_values("timestamp_utc").drop_duplicates("timestamp_utc").copy()
+    out = df.copy()
+    out["timestamp_utc"] = normalize_utc_us(out["timestamp_utc"])
+    out = out.sort_values("timestamp_utc").drop_duplicates("timestamp_utc")
     num_cols = [c for c in out.columns if c != "timestamp_utc"]
     out[num_cols] = out[num_cols].ffill(limit=6)
     for col in num_cols:
@@ -17,7 +22,7 @@ def impute_causal(df: pd.DataFrame) -> pd.DataFrame:
 
 def build_features(df: pd.DataFrame, add_targets: bool = True) -> pd.DataFrame:
     out = impute_causal(df)
-    ts = pd.to_datetime(out["timestamp_utc"], utc=True)
+    ts = out["timestamp_utc"]
     out["timestamp_utc"] = ts
 
     # Time-based & cyclical features

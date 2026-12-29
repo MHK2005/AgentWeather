@@ -29,15 +29,19 @@ def upsert_fg(
     version: int = 1,
 ):
     fs = get_fs()
+    out = df.copy()
+    if event_time in out.columns:
+        ts = pd.to_datetime(out[event_time], utc=True)
+        out[event_time] = ts.dt.as_unit("us") if hasattr(ts.dt, "as_unit") else ts.astype("datetime64[us, UTC]")
+
     fg = fs.get_or_create_feature_group(
         name=name,
         version=version,
         primary_key=primary_key,
         event_time=event_time,
         description=f"AgentWeather {name} store",
-        online_enabled=False,
     )
-    fg.insert(df, write_options={"wait_for_job": False})
+    fg.insert(out, write_options={"wait_for_job": False})
     return fg
 
 
