@@ -61,8 +61,12 @@ def fetch_fused_current_row(timestamp_utc) -> pd.DataFrame:
     ow = fetch_openweather_current()
     uv_idx, rain_prob = fetch_openweather_uv()
     aq = fetch_aqicn_current()
+
+    ts = pd.Timestamp(timestamp_utc)
+    ts_utc = ts.tz_localize("UTC") if ts.tzinfo is None else ts.tz_convert("UTC")
+
     row = {
-        "timestamp_utc": pd.Timestamp(timestamp_utc, tz="UTC"),
+        "timestamp_utc": ts_utc,
         "aqi": aq["aqi"],
         "pm2_5": aq["pm2_5"],
         "pm10": aq["pm10"],
