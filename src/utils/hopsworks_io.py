@@ -63,6 +63,14 @@ def upsert_fg(
         stream=True,
     )
 
+    # Align pandas numeric dtypes with existing Hopsworks schema (e.g. int64 -> double)
+    if getattr(fg, "features", None):
+        for feat in fg.features:
+            if feat.name in out.columns and feat.name != event_time:
+                ftype = str(getattr(feat, "type", "")).lower()
+                if ftype in {"double", "float"} and pd.api.types.is_numeric_dtype(out[feat.name]):
+                    out[feat.name] = out[feat.name].astype("float64")
+
     last_err = None
     for attempt in range(1, retries + 1):
         try:
