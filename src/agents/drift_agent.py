@@ -36,7 +36,11 @@ def drift_node(state: dict) -> dict:
 
         # 1) Data drift (KS statistic)
         for metric in TARGET_METRICS:
-            stat, _ = ks_2samp(ref[metric].dropna(), live[metric].dropna())
+            ref_vals = ref[metric].dropna()
+            live_vals = live[metric].dropna()
+            if ref_vals.empty or live_vals.empty:
+                continue
+            stat, _ = ks_2samp(ref_vals, live_vals)
             if stat >= SETTINGS.data_drift_ks_threshold:
                 events.append({
                     "event_id": str(uuid.uuid4()),
@@ -49,12 +53,21 @@ def drift_node(state: dict) -> dict:
                 })
                 retrain = True
 
-    # 2) Model drift (recent MAE vs validation MAE)
+    # 2) Model drift (recent 24h-ahead forecast MAE vs validation MAE)
+    # Join forecast made at time T with actual observation at T + 24 hours.
     ledger = read_fg("forecast_ledger")
     if not ledger.empty and not df.empty:
-        merged = ledger.merge(df[["timestamp_utc"] + TARGET_METRICS], on="timestamp_utc", how="inner")
+        ledger_ts = ledger.copy()
+        ledger_ts["target_timestamp_utc"] = pd.to_datetime(ledger_ts["timestamp_utc"], utc=True) + pd.Timedelta(hours=24)
+        actuals = df[["timestamp_utc"] + TARGET_METRICS].copy()
+        actuals["target_timestamp_utc"] = pd.to_datetime(actuals["timestamp_utc"], utc=True)
+        merged = ledger_ts.merge(
+            actuals.drop(columns=["timestamp_utc"]),
+            on="target_timestamp_utc",
+            how="inner",
+        )
         for metric in TARGET_METRICS:
-            sub = merged[merged["metric"] == metric].tail(24)
+            sub = merged[merged["metric"] == metric].sort_values("target_timestamp_utc").tail(24)
             _, m_metrics = get_best_model_record(metric)
             if len(sub) >= 6 and m_metrics and m_metrics.get("val_mae", 0) > 0:
                 recent_mae = float((sub["forecast_24h"] - sub[metric]).abs().mean())
@@ -71,9 +84,17 @@ def drift_node(state: dict) -> dict:
                     })
                     retrain = True
 
+    dispatched = False
     if events:
-        upsert_fg("drift_log", pd.DataFrame(events), primary_key=["event_id"], event_time="timestamp_utc")
         if retrain:
-            trigger_github_retrain()
+            try:
+                dispatched = trigger_github_retrain()
+            except Exception as exc:
+                print(f"Warning: failed to dispatch GitHub retrain workflow: {exc}")
+                dispatched = False
+            for ev in events:
+                if not dispatched:
+                    ev["action_taken"] = "alert_only_dispatch_failed"
+        upsert_fg("drift_log", pd.DataFrame(events), primary_key=["event_id"], event_time="timestamp_utc")
 
-    return {**state, "drift_events": events, "retrain_triggered": retrain}
+    return {**state, "drift_events": events, "retrain_triggered": dispatched}

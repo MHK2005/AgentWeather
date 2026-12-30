@@ -10,8 +10,9 @@ def alert_node(state: dict) -> dict:
         val = forecasts.get(metric)
         if val is None:
             continue
-        for threshold, label in rules:
-            if val >= threshold:
+        for op, threshold, label in rules:
+            triggered = (val >= threshold) if op == ">=" else (val <= threshold)
+            if triggered:
                 fallback = (
                     f"{label} alert for {SETTINGS.city_name}: forecast {metric}={val}. "
                     "General public: limit prolonged exposure. Sensitive groups: stay indoors. "
@@ -20,7 +21,7 @@ def alert_node(state: dict) -> dict:
                 prompt = (
                     f"Write a concise 3-bullet hazard alert for {SETTINGS.city_name} covering "
                     f"(1) general public, (2) sensitive groups, and (3) outdoor workers. "
-                    f"Condition: {label} ({metric} forecast = {val}, threshold = {threshold})."
+                    f"Condition: {label} ({metric} forecast = {val}, rule: {op} {threshold})."
                 )
                 message = call_llm("alert_agent", prompt, fallback)
                 alerts.append({

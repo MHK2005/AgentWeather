@@ -3,7 +3,24 @@ import pandas as pd
 import plotly.express as px
 import streamlit as st
 from src.config import SETTINGS, TARGET_METRICS
-from src.utils.hopsworks_io import read_fg
+from src.utils.hopsworks_io import get_best_model_record, read_fg
+from src.utils.time_utils import to_karachi_str
+
+
+def load_shap_summary(metric: str) -> pd.DataFrame:
+    local_path = Path(f"artifacts/models/{metric}/shap_summary.csv")
+    if local_path.exists():
+        return pd.read_csv(local_path)
+    try:
+        model_rec, _ = get_best_model_record(metric)
+        if model_rec is not None:
+            model_dir = Path(model_rec.download())
+            reg_path = model_dir / "shap_summary.csv"
+            if reg_path.exists():
+                return pd.read_csv(reg_path)
+    except Exception:
+        pass
+    return pd.DataFrame()
 
 st.set_page_config(page_title=f"AgentWeather - {SETTINGS.city_name}", layout="wide")
 st.title(f"AgentWeather: {SETTINGS.city_name} 24-Hour Forecast")
@@ -29,7 +46,12 @@ with col_left:
     st.subheader("News-Style Weather Report")
     if not agent_logs.empty:
         reports = agent_logs[agent_logs["agent_name"] == "weather_report_agent"].sort_values("timestamp_utc")
-        st.write(reports.iloc[-1]["response"] if not reports.empty else "Pending daily report.")
+        if not reports.empty:
+            last_report = reports.iloc[-1]
+            st.caption(f"Generated: {to_karachi_str(pd.to_datetime(last_report['timestamp_utc'], utc=True).to_pydatetime())}")
+            st.write(last_report["response"])
+        else:
+            st.write("Pending daily report.")
     else:
         st.write("Pending daily report.")
 
@@ -37,8 +59,12 @@ with col_right:
     st.subheader("Agent Activity: Alerts")
     if not agent_logs.empty:
         alerts = agent_logs[agent_logs["agent_name"] == "alert_agent"].sort_values("timestamp_utc").tail(5)
-        for row in alerts.itertuples():
-            st.warning(row.response)
+        if not alerts.empty:
+            for row in alerts.itertuples():
+                ts_label = to_karachi_str(pd.to_datetime(row.timestamp_utc, utc=True).to_pydatetime())
+                st.warning(f"**{ts_label}**\n\n{row.response}")
+        else:
+            st.success("No active hazard alerts.")
     else:
         st.success("No active hazard alerts.")
 
@@ -49,10 +75,9 @@ if not features.empty:
     fig = px.line(features.sort_values("timestamp_utc").tail(168), x="timestamp_utc", y=selected_metric, title=f"{selected_metric} (Last 7 Days)")
     st.plotly_chart(fig, use_container_width=True)
 
-shap_path = Path(f"artifacts/models/{selected_metric}/shap_summary.csv")
-if shap_path.exists():
-    shap_df = pd.read_csv(shap_path).head(15)
-    st.plotly_chart(px.bar(shap_df, x="mean_abs_shap", y="feature", orientation="h", title=f"Top SHAP Features ({selected_metric})"), use_container_width=True)
+shap_df = load_shap_summary(selected_metric)
+if not shap_df.empty:
+    st.plotly_chart(px.bar(shap_df.head(15), x="mean_abs_shap", y="feature", orientation="h", title=f"Top SHAP Features ({selected_metric})"), use_container_width=True)
 else:
     st.caption("Run training pipeline to generate SHAP summaries.")
 

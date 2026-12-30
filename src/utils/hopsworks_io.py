@@ -1,4 +1,5 @@
 import json
+import time
 from pathlib import Path
 from typing import Any
 import hopsworks
@@ -7,10 +8,13 @@ from src.config import SETTINGS
 
 
 def get_project():
-    return hopsworks.login(
-        api_key_value=SETTINGS.hopsworks_api_key,
-        project=SETTINGS.hopsworks_project,
-    )
+    kwargs: dict[str, Any] = {
+        "api_key_value": SETTINGS.hopsworks_api_key,
+        "project": SETTINGS.hopsworks_project,
+    }
+    if SETTINGS.hopsworks_host:
+        kwargs["host"] = SETTINGS.hopsworks_host
+    return hopsworks.login(**kwargs)
 
 
 def get_fs():
@@ -27,12 +31,24 @@ def upsert_fg(
     primary_key: list[str],
     event_time: str = "timestamp_utc",
     version: int = 1,
+    retries: int = 3,
 ):
     fs = get_fs()
     out = df.copy()
     if event_time in out.columns:
         ts = pd.to_datetime(out[event_time], utc=True)
         out[event_time] = ts.dt.as_unit("us") if hasattr(ts.dt, "as_unit") else ts.astype("datetime64[us, UTC]")
+
+    # Avoid Arrow/Delta serialization surprises on all-null object columns
+    for col in out.select_dtypes(include=["object"]).columns:
+        if col != event_time:
+            non_null = out[col].dropna()
+            if non_null.empty:
+                out[col] = pd.Series([pd.NA] * len(out), index=out.index, dtype="string")
+            else:
+                converted = pd.to_numeric(out[col], errors="coerce")
+                if converted.notna().sum() == non_null.shape[0]:
+                    out[col] = converted
 
     fg = fs.get_or_create_feature_group(
         name=name,
@@ -41,8 +57,17 @@ def upsert_fg(
         event_time=event_time,
         description=f"AgentWeather {name} store",
     )
-    fg.insert(out, write_options={"wait_for_job": False})
-    return fg
+
+    last_err = None
+    for attempt in range(1, retries + 1):
+        try:
+            fg.insert(out, write_options={"wait_for_job": False})
+            return fg
+        except Exception as exc:
+            last_err = exc
+            if attempt < retries:
+                time.sleep(5 * attempt)
+    raise last_err
 
 
 def read_fg(name: str, version: int = 1) -> pd.DataFrame:
@@ -50,8 +75,16 @@ def read_fg(name: str, version: int = 1) -> pd.DataFrame:
     try:
         fg = fs.get_feature_group(name=name, version=version)
         return fg.read()
-    except Exception:
-        return pd.DataFrame()
+    except Exception as exc:
+        msg = str(exc).lower()
+        if (
+            "no delta logs" in msg
+            or "does not exist" in msg
+            or "not found" in msg
+            or "flightservererror" in type(exc).__name__.lower()
+        ):
+            return pd.DataFrame()
+        raise
 
 
 def get_best_model_record(metric: str) -> tuple[Any, dict] | tuple[None, None]:

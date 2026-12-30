@@ -15,15 +15,15 @@ TARGET_METRICS = [
     "wind_direction",
 ]
 
-# Fixed hazard rules for the Alert Agent
+# Fixed hazard rules for the Alert Agent: (operator, threshold, label)
 HAZARD_THRESHOLDS = {
-    "aqi": [(200, "Hazardous"), (150, "Unhealthy"), (100, "Moderate-High")],
-    "temperature_c": [(42, "Extreme Heat"), (38, "Heat Advisory")],
-    "precipitation_mm": [(25, "Heavy Rain"), (10, "Moderate Rain")],
-    "rain_prob": [(0.8, "High Rain Probability")],
-    "humidity_pct": [(85, "Very Humid"), (20, "Very Dry")],
-    "uv_index": [(11, "Extreme UV"), (8, "Very High UV")],
-    "wind_speed": [(15, "High Wind (m/s)"), (10, "Strong Breeze (m/s)")],
+    "aqi": [(">=", 200, "Hazardous"), (">=", 150, "Unhealthy"), (">=", 100, "Moderate-High")],
+    "temperature_c": [(">=", 42, "Extreme Heat"), (">=", 38, "Heat Advisory")],
+    "precipitation_mm": [(">=", 25, "Heavy Rain"), (">=", 10, "Moderate Rain")],
+    "rain_prob": [(">=", 0.8, "High Rain Probability")],
+    "humidity_pct": [(">=", 85, "Very Humid"), ("<=", 20, "Very Dry")],
+    "uv_index": [(">=", 11, "Extreme UV"), (">=", 8, "Very High UV")],
+    "wind_speed": [(">=", 15, "High Wind (m/s)"), (">=", 10, "Strong Breeze (m/s)")],
 }
 
 

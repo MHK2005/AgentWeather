@@ -11,12 +11,28 @@ def normalize_utc_us(series: pd.Series) -> pd.Series:
 def impute_causal(df: pd.DataFrame) -> pd.DataFrame:
     out = df.copy()
     out["timestamp_utc"] = normalize_utc_us(out["timestamp_utc"])
-    out = out.sort_values("timestamp_utc").drop_duplicates("timestamp_utc")
+    out = out.sort_values("timestamp_utc").drop_duplicates("timestamp_utc", keep="last")
+
+    # Reindex to a regular hourly UTC grid so shifts correspond to exact hours
+    if len(out) > 1:
+        full_idx = pd.date_range(
+            start=out["timestamp_utc"].min(),
+            end=out["timestamp_utc"].max(),
+            freq="h",
+            tz="UTC",
+        )
+        out = out.set_index("timestamp_utc").reindex(full_idx).reset_index()
+        out = out.rename(columns={"index": "timestamp_utc"})
+        out["timestamp_utc"] = normalize_utc_us(out["timestamp_utc"])
+
     num_cols = [c for c in out.columns if c != "timestamp_utc"]
+    out[num_cols] = out[num_cols].apply(pd.to_numeric, errors="coerce")
+    # Forward-fill short gaps (up to 6 hours), then strictly causal expanding median
     out[num_cols] = out[num_cols].ffill(limit=6)
     for col in num_cols:
         if out[col].isna().any():
-            out[col] = out[col].fillna(out[col].median())
+            causal_med = out[col].expanding(min_periods=1).median()
+            out[col] = out[col].fillna(causal_med)
     return out
 
 

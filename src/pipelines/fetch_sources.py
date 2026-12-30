@@ -22,12 +22,8 @@ def fetch_openweather_current() -> dict:
     }
 
 
-def fetch_openweather_uv() -> float:
-    url = (
-        f"https://api.openweathermap.org/data/2.5/air_pollution"
-        f"?lat={SETTINGS.lat}&lon={SETTINGS.lon}&appid={SETTINGS.openweather_api_key}"
-    )
-    # Use Open-Meteo for free hourly UV index when OneCall 3.0 isn't enabled
+def fetch_openweather_uv() -> tuple[float, float]:
+    # Use Open-Meteo for free hourly UV index & rain probability when OneCall 3.0 isn't enabled
     om_url = (
         f"https://api.open-meteo.com/v1/forecast"
         f"?latitude={SETTINGS.lat}&longitude={SETTINGS.lon}&current=uv_index,precipitation_probability"
@@ -86,7 +82,7 @@ def fetch_historical_openmeteo(start_date: str, end_date: str) -> pd.DataFrame:
         f"https://archive-api.open-meteo.com/v1/archive"
         f"?latitude={SETTINGS.lat}&longitude={SETTINGS.lon}"
         f"&start_date={start_date}&end_date={end_date}"
-        f"&hourly=temperature_2m,relative_humidity_2m,precipitation,wind_speed_10m,wind_direction_10m,shortwave_radiation"
+        f"&hourly=temperature_2m,relative_humidity_2m,precipitation,wind_speed_10m,wind_direction_10m"
     )
     aq_url = (
         f"https://air-quality-api.open-meteo.com/v1/air-quality"
@@ -94,8 +90,12 @@ def fetch_historical_openmeteo(start_date: str, end_date: str) -> pd.DataFrame:
         f"&start_date={start_date}&end_date={end_date}"
         f"&hourly=us_aqi,pm2_5,pm10,uv_index"
     )
-    w = requests.get(weather_url, timeout=30).json()["hourly"]
-    a = requests.get(aq_url, timeout=30).json()["hourly"]
+    rw = requests.get(weather_url, timeout=30)
+    rw.raise_for_status()
+    ra = requests.get(aq_url, timeout=30)
+    ra.raise_for_status()
+    w = rw.json()["hourly"]
+    a = ra.json()["hourly"]
 
     df_w = pd.DataFrame(w)
     df_a = pd.DataFrame(a)

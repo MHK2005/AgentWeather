@@ -86,16 +86,30 @@ def run_training():
         naive_pred = val_df[metric].values
         candidates = {"naive_24h": (None, score(y_val, naive_pred))}
 
-        # 1) Statistical: SARIMAX
+        # 1) Statistical: SARIMAX (rolling 24h-ahead validation)
         try:
+            train_vals = train_df[metric].values.astype(float)
+            val_vals = val_df[metric].values.astype(float)
             sarimax_fit = SARIMAX(
-                train_df[metric].values,
+                train_vals,
                 order=(1, 0, 1),
                 enforce_stationarity=False,
                 enforce_invertibility=False,
             ).fit(disp=False)
-            sarimax_pred = sarimax_fit.forecast(steps=len(val_df))
-            candidates["sarimax"] = (sarimax_fit, score(y_val, sarimax_pred))
+
+            sarimax_preds = []
+            # For each validation point i, forecast 24h ahead from observations available at time i
+            history = list(train_vals)
+            # Sample every 12h if val set is large to keep runtime fast while avoiding 200-step drift
+            eval_step = max(1, len(val_vals) // 40)
+            sarimax_idx = list(range(0, len(val_vals), eval_step))
+            sarimax_true = []
+            for i in sarimax_idx:
+                hist_slice = np.asarray(history + list(val_vals[: i + 1]), dtype=float)
+                res = sarimax_fit.apply(hist_slice, refit=False)
+                sarimax_preds.append(float(res.forecast(steps=24)[-1]))
+                sarimax_true.append(float(y_val[i]))
+            candidates["sarimax"] = (sarimax_fit, score(sarimax_true, sarimax_preds))
         except Exception as e:
             print(f"SARIMAX failed for {metric}: {e}")
 
@@ -114,16 +128,24 @@ def run_training():
             key=lambda k: candidates[k][1]["val_rmse"],
         )
         best_model, best_metrics = candidates[best_family]
-        best_metrics["model_family"] = best_family
-        best_metrics["naive_rmse"] = candidates["naive_24h"][1]["val_rmse"]
+        # Keep Hopsworks registry metrics strictly numeric
+        registry_metrics = {
+            "val_rmse": float(best_metrics["val_rmse"]),
+            "val_mae": float(best_metrics["val_mae"]),
+            "val_r2": float(best_metrics["val_r2"]),
+            "naive_rmse": float(candidates["naive_24h"][1]["val_rmse"]),
+        }
 
-        report[metric] = {k: v[1] for k, v in candidates.items()}
+        report[metric] = {
+            **{k: v[1] for k, v in candidates.items()},
+            "best_family": best_family,
+        }
 
         # Promote only if better than current registry model
         _, current_metrics = get_best_model_record(metric)
         curr_rmse = current_metrics.get("val_rmse", float("inf")) if current_metrics else float("inf")
 
-        if best_metrics["val_rmse"] < curr_rmse:
+        if registry_metrics["val_rmse"] < curr_rmse:
             out_dir = Path(f"artifacts/models/{metric}")
             out_dir.mkdir(parents=True, exist_ok=True)
             bundle = {
@@ -137,14 +159,14 @@ def run_training():
             }
             joblib.dump(bundle, out_dir / "bundle.joblib")
 
-            # Compute SHAP summary on RF baseline/model for dashboard explainability
+            # Compute SHAP summary on RF model for dashboard explainability
             shap_df = compute_shap_summary(rf, pd.DataFrame(X_val, columns=feature_cols))
             shap_df.to_csv(out_dir / "shap_summary.csv", index=False)
 
-            register_model(metric, out_dir, best_metrics)
-            print(f"Promoted {best_family} for {metric}: RMSE {best_metrics['val_rmse']:.3f} < {curr_rmse:.3f}")
+            register_model(metric, out_dir, registry_metrics)
+            print(f"Promoted {best_family} for {metric}: RMSE {registry_metrics['val_rmse']:.3f} < {curr_rmse:.3f}")
         else:
-            print(f"Kept existing model for {metric}: {best_metrics['val_rmse']:.3f} >= {curr_rmse:.3f}")
+            print(f"Kept existing model for {metric}: {registry_metrics['val_rmse']:.3f} >= {curr_rmse:.3f}")
 
     save_json_artifact(Path("artifacts/training_report.json"), report)
 
