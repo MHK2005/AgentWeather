@@ -81,6 +81,8 @@ def read_fg(name: str, version: int = DEFAULT_FG_VERSION) -> pd.DataFrame:
     fs = get_fs()
     try:
         fg = fs.get_feature_group(name=name, version=version)
+        if fg is None:
+            return pd.DataFrame()
         return fg.read()
     except Exception as exc:
         msg = str(exc).lower()
