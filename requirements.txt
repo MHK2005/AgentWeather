@@ -1,5 +1,6 @@
-numpy>=2.0,<2.3
-pandas>=2.2.0,<2.3
+numpy>=1.26,<2.0
+pandas>=2.0,<2.2
+pyarrow>=14.0,<20
 requests==2.32.3
 python-dotenv==1.0.1
 scikit-learn>=1.5,<1.7
