@@ -25,7 +25,7 @@ def get_mr():
     return get_project().get_model_registry()
 
 
-DEFAULT_FG_VERSION = 2
+DEFAULT_FG_VERSION = 3
 
 
 def upsert_fg(
@@ -60,6 +60,7 @@ def upsert_fg(
         event_time=event_time,
         description=f"AgentWeather {name} store",
         online_enabled=True,
+        stream=True,
     )
 
     last_err = None

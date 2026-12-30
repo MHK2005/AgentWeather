@@ -5,7 +5,7 @@ python-dotenv==1.0.1
 scikit-learn>=1.5,<1.7
 statsmodels>=0.14.2,<0.15
 torch>=2.4,<2.7
-hopsworks==5.2.*
+hopsworks[python]==5.2.*
 langgraph>=0.2.28,<0.3
 groq>=0.11.0,<1.0
 shap>=0.46.0,<0.47
@@ -13,4 +13,3 @@ scipy>=1.14,<1.16
 joblib>=1.4.0,<1.5
 streamlit>=1.38.0,<1.45
 plotly>=5.23.0,<6.0
-deltalake>=0.18.0,<1.0
