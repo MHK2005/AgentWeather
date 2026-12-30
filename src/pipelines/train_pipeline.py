@@ -16,6 +16,9 @@ from src.utils.explain import compute_shap_summary
 from src.utils.hopsworks_io import get_best_model_record, read_fg, register_model, save_json_artifact
 
 
+LSTM_SEQ_LEN = 24
+
+
 class SmallLSTM(nn.Module):
     def __init__(self, input_dim: int, hidden_dim: int = 32):
         super().__init__()
@@ -27,6 +30,11 @@ class SmallLSTM(nn.Module):
         return self.fc(out[:, -1, :]).squeeze(-1)
 
 
+def make_sequences(X: np.ndarray, seq_len: int) -> np.ndarray:
+    """Build sliding windows of shape (len(X) - seq_len + 1, seq_len, num_features)."""
+    return np.stack([X[i : i + seq_len] for i in range(len(X) - seq_len + 1)], axis=0)
+
+
 def score(y_true, y_pred) -> dict[str, float]:
     return {
         "val_rmse": float(np.sqrt(mean_squared_error(y_true, y_pred))),
@@ -35,10 +43,32 @@ def score(y_true, y_pred) -> dict[str, float]:
     }
 
 
-def train_lstm(X_train, y_train, X_val, epochs: int = 12) -> tuple[SmallLSTM, np.ndarray]:
-    X_t = torch.tensor(X_train, dtype=torch.float32).unsqueeze(1)
-    y_t = torch.tensor(y_train, dtype=torch.float32)
-    X_v = torch.tensor(X_val, dtype=torch.float32).unsqueeze(1)
+def train_lstm(
+    X_train: np.ndarray,
+    y_train: np.ndarray,
+    X_val: np.ndarray,
+    seq_len: int = LSTM_SEQ_LEN,
+    epochs: int = 20,
+) -> tuple[SmallLSTM, np.ndarray, dict[str, float | int]]:
+    eff_seq_len = max(1, min(seq_len, len(X_train)))
+    X_tr_seq = make_sequences(X_train, eff_seq_len)
+    y_tr_seq = y_train[eff_seq_len - 1 :]
+
+    y_mean = float(np.mean(y_tr_seq))
+    y_std = float(np.std(y_tr_seq))
+    if y_std < 1e-8:
+        y_std = 1.0
+    y_tr_norm = (y_tr_seq - y_mean) / y_std
+
+    if eff_seq_len > 1:
+        X_va_ctx = np.vstack([X_train[-(eff_seq_len - 1) :], X_val])
+    else:
+        X_va_ctx = X_val
+    X_va_seq = make_sequences(X_va_ctx, eff_seq_len)
+
+    X_t = torch.tensor(X_tr_seq, dtype=torch.float32)
+    y_t = torch.tensor(y_tr_norm, dtype=torch.float32)
+    X_v = torch.tensor(X_va_seq, dtype=torch.float32)
 
     model = SmallLSTM(input_dim=X_train.shape[1])
     opt = torch.optim.Adam(model.parameters(), lr=1e-3)
@@ -53,8 +83,10 @@ def train_lstm(X_train, y_train, X_val, epochs: int = 12) -> tuple[SmallLSTM, np
 
     model.eval()
     with torch.no_grad():
-        preds = model(X_v).numpy()
-    return model, preds
+        preds_norm = model(X_v).numpy()
+    preds = preds_norm * y_std + y_mean
+    meta = {"lstm_seq_len": eff_seq_len, "lstm_y_mean": y_mean, "lstm_y_std": y_std}
+    return model, preds, meta
 
 
 def run_training():
@@ -119,8 +151,8 @@ def run_training():
         rf_pred = rf.predict(X_val)
         candidates["random_forest"] = (rf, score(y_val, rf_pred))
 
-        # 3) Deep Learning: LSTM
-        lstm, lstm_pred = train_lstm(X_train, y_train, X_val)
+        # 3) Deep Learning: LSTM (multi-step sequence window)
+        lstm, lstm_pred, lstm_meta = train_lstm(X_train, y_train, X_val)
         candidates["lstm"] = (lstm, score(y_val, lstm_pred))
 
         best_family = min(
@@ -155,6 +187,9 @@ def run_training():
                 "scaler": scaler,
                 "model": best_model if best_family != "lstm" else None,
                 "lstm_state_dict": best_model.state_dict() if best_family == "lstm" else None,
+                "lstm_seq_len": lstm_meta["lstm_seq_len"] if best_family == "lstm" else None,
+                "lstm_y_mean": lstm_meta["lstm_y_mean"] if best_family == "lstm" else None,
+                "lstm_y_std": lstm_meta["lstm_y_std"] if best_family == "lstm" else None,
                 "input_dim": len(feature_cols),
             }
             joblib.dump(bundle, out_dir / "bundle.joblib")

@@ -45,11 +45,21 @@ def forecast_node(state: dict) -> dict:
                 else:
                     pred = float(bundle["model"].forecast(steps=24)[-1])
             elif fam == "lstm":
+                seq_len = int(bundle.get("lstm_seq_len") or 1)
+                hist_df = df_sorted.tail(seq_len).reindex(columns=cols).fillna(means)
+                if len(hist_df) < seq_len:
+                    pad_rows = seq_len - len(hist_df)
+                    pad_df = pd.concat([hist_df.iloc[[0]]] * pad_rows, ignore_index=True)
+                    hist_df = pd.concat([pad_df, hist_df], ignore_index=True)
+                X_seq = scaler.transform(hist_df)
                 net = SmallLSTM(input_dim=bundle["input_dim"])
                 net.load_state_dict(bundle["lstm_state_dict"])
                 net.eval()
                 with torch.no_grad():
-                    pred = float(net(torch.tensor(X_scaled, dtype=torch.float32).unsqueeze(1)).item())
+                    pred_norm = float(net(torch.tensor(X_seq, dtype=torch.float32).unsqueeze(0)).item())
+                y_std = float(bundle.get("lstm_y_std") if bundle.get("lstm_y_std") is not None else 1.0)
+                y_mean = float(bundle.get("lstm_y_mean") if bundle.get("lstm_y_mean") is not None else 0.0)
+                pred = pred_norm * y_std + y_mean
             else:
                 continue
 
