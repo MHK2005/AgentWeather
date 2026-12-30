@@ -25,12 +25,15 @@ def get_mr():
     return get_project().get_model_registry()
 
 
+DEFAULT_FG_VERSION = 2
+
+
 def upsert_fg(
     name: str,
     df: pd.DataFrame,
     primary_key: list[str],
     event_time: str = "timestamp_utc",
-    version: int = 1,
+    version: int = DEFAULT_FG_VERSION,
     retries: int = 3,
 ):
     fs = get_fs()
@@ -56,12 +59,16 @@ def upsert_fg(
         primary_key=primary_key,
         event_time=event_time,
         description=f"AgentWeather {name} store",
+        online_enabled=True,
     )
 
     last_err = None
     for attempt in range(1, retries + 1):
         try:
-            fg.insert(out, write_options={"wait_for_job": False})
+            fg.insert(
+                out,
+                write_options={"wait_for_job": False, "start_offline_materialization": True},
+            )
             return fg
         except Exception as exc:
             last_err = exc
@@ -70,7 +77,7 @@ def upsert_fg(
     raise last_err
 
 
-def read_fg(name: str, version: int = 1) -> pd.DataFrame:
+def read_fg(name: str, version: int = DEFAULT_FG_VERSION) -> pd.DataFrame:
     fs = get_fs()
     try:
         fg = fs.get_feature_group(name=name, version=version)
