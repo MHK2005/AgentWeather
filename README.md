@@ -17,6 +17,8 @@ Agentic 24-hour multi-metric weather and air-quality forecasting system for **Ka
 - **Automation (`.github/workflows/`)**: Runs hourly feature/agent execution, daily model training, and drift-triggered retraining via GitHub Actions secrets.
 - **Dashboard (`src/app/dashboard.py`)**: Streamlit UI displaying 24-hour forecasts, news-style weather report, alert activity, EDA/SHAP charts, drift events, and failed LLM calls.
 
+[![Architecture diagram of mhk2005/agentweather](https://gitdiagram.com/mhk2005/agentweather/diagram.png)](https://gitdiagram.com/mhk2005/agentweather?utm_source=readme&utm_medium=picture)
+
 ## GitHub Secrets Required
 Configure these in **Settings -> Secrets and variables -> Actions** (and mirror them in your Streamlit Cloud app secrets):
 - `OPENWEATHER_API_KEY`
