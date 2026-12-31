@@ -1,0 +1,48 @@
+# Daily: refresh data, retrain all model families, promote a model only if it beats the active one.
+# STATUS: written but NOT run by the author. Test it with "Run workflow" first.
+name: daily-training
+
+on:
+  schedule:
+    - cron: "41 2 * * *"
+  workflow_dispatch:
+    inputs:
+      city:
+        description: "City name"
+        required: false
+
+concurrency:
+  group: agentweather-data
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+env:
+  AGENTWEATHER_CITY: ${{ github.event.inputs.city || vars.AGENTWEATHER_CITY || 'Karachi' }}
+  AGENTWEATHER_MODE: live
+  GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - run: bash automation/data_branch.sh restore
+      - name: Train
+        run: python -m automation.train_pipeline --city "$AGENTWEATHER_CITY" --trigger daily --output training_result.json
+      - name: Save stored data and models
+        if: always()
+        run: bash automation/data_branch.sh save "daily training"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: training-result
+          path: training_result.json
+          if-no-files-found: ignore

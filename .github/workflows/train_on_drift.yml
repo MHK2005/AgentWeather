@@ -1,18 +1,52 @@
-name: Drift-Triggered Training
+# Extra training when the Drift Agent finds data or model drift.
+# The Drift Agent posts a repository_dispatch event "drift-detected" when DRIFT_AUTO_TRAIN=dispatch
+# and a GITHUB_TOKEN with repo access is available (see README, section "Drift-triggered training").
+# STATUS: written but NOT run by the author. Test it with "Run workflow" first.
+name: train-on-drift
+
 on:
+  repository_dispatch:
+    types: [drift-detected]
   workflow_dispatch:
+    inputs:
+      city:
+        description: "City name"
+        required: false
+
+concurrency:
+  group: agentweather-data
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+env:
+  AGENTWEATHER_CITY: ${{ github.event.client_payload.city || github.event.inputs.city || vars.AGENTWEATHER_CITY || 'Karachi' }}
+  AGENTWEATHER_MODE: live
+  GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
 
 jobs:
-  retrain:
+  train:
     runs-on: ubuntu-latest
+    timeout-minutes: 120
     steps:
+      - name: Show why this run started
+        run: echo "drift reason - ${{ github.event.client_payload.reason }}"
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - run: pip install --upgrade -r requirements.txt
-      - env:
-          HOPSWORKS_API_KEY: ${{ secrets.HOPSWORKS_API_KEY }}
-          HOPSWORKS_PROJECT: ${{ secrets.HOPSWORKS_PROJECT }}
-          HOPSWORKS_HOST: ${{ secrets.HOPSWORKS_HOST }}
-        run: python -m src.pipelines.train_pipeline
+          cache: pip
+      - run: pip install -r requirements.txt
+      - run: bash automation/data_branch.sh restore
+      - name: Train
+        run: python -m automation.train_pipeline --city "$AGENTWEATHER_CITY" --trigger drift --output training_result.json
+      - name: Save stored data and models
+        if: always()
+        run: bash automation/data_branch.sh save "drift-triggered training"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: training-result
+          path: training_result.json
+          if-no-files-found: ignore

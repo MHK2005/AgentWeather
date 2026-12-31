@@ -1,0 +1,52 @@
+# Hourly: fetch new weather + air-quality data, run the four agents (forecast, alert, drift, report).
+# STATUS: written but NOT run by the author (no GitHub access while building). Test it with "Run workflow" first.
+name: hourly-ingestion
+
+on:
+  schedule:
+    - cron: "17 * * * *"          # minute 17 avoids the busy top of the hour
+  workflow_dispatch:
+    inputs:
+      city:
+        description: "City name"
+        required: false
+
+concurrency:
+  group: agentweather-data            # one job at a time touches the stored data
+  cancel-in-progress: false
+
+permissions:
+  contents: write                     # push the updated data branch
+
+env:
+  AGENTWEATHER_CITY: ${{ github.event.inputs.city || vars.AGENTWEATHER_CITY || 'Karachi' }}
+  AGENTWEATHER_MODE: live
+  GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}          # optional: without it the agents use their template fallback
+  DRIFT_AUTO_TRAIN: ${{ vars.DRIFT_AUTO_TRAIN || 'dispatch' }}
+  GITHUB_TOKEN: ${{ secrets.DISPATCH_TOKEN || secrets.GITHUB_TOKEN }}   # needed only for drift -> repository_dispatch
+  GITHUB_REPOSITORY: ${{ github.repository }}
+
+jobs:
+  ingest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Restore stored data (branch "agentweather-data")
+        run: bash automation/data_branch.sh restore
+      - name: Ingest and run agents
+        run: python -m automation.ingestion_pipeline --city "$AGENTWEATHER_CITY" --output ingestion_result.json
+      - name: Save stored data
+        if: always()
+        run: bash automation/data_branch.sh save "hourly ingestion"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ingestion-result
+          path: ingestion_result.json
+          if-no-files-found: ignore

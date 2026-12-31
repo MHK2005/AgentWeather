@@ -1,36 +1,10 @@
-# Byte-compiled / virtual environments
-__pycache__/
-*.py[cod]
-*$py.class
-*.so
-.Python
-.venv/
-venv/
-ENV/
-env/
-
-# Environment variables & secrets
 .env
-.env.*
-!.env.example
+storage/
+__pycache__/
+*.pyc
+.pytest_cache/
 
-# Local artifacts, caches & data
-artifacts/
-*.parquet
-*.joblib
-*.pt
-*.pth
-*.ckpt
-*.log
-.DS_Store
-Thumbs.db
-
-# Jupyter / editors
-.ipynb_checkpoints/
-.vscode/
-.idea/
-
-# Hopsworks / build caches
-*.egg-info/
-build/
-dist/
+.projectmem/events.jsonl
+.projectmem/watch.pid
+.projectmem/watch.log
+.projectmem/structure.json
