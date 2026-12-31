@@ -19,8 +19,6 @@ Agentic 24-hour multi-metric weather and air-quality forecasting system for **Ka
 
 [![Architecture diagram of mhk2005/agentweather](https://gitdiagram.com/mhk2005/agentweather/diagram.png)](https://gitdiagram.com/mhk2005/agentweather?utm_source=readme&utm_medium=picture)
 
-[![Architecture diagram](https://gitdiagram.com/diagram-badge.svg)](https://gitdiagram.com/mhk2005/agentweather?utm_source=readme&utm_medium=badge)
-
 ## GitHub Secrets Required
 Configure these in **Settings -> Secrets and variables -> Actions** (and mirror them in your Streamlit Cloud app secrets):
 - `OPENWEATHER_API_KEY`
