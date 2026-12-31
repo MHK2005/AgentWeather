@@ -1,7 +1,13 @@
+import sys
 from pathlib import Path
 import pandas as pd
 import plotly.express as px
 import streamlit as st
+
+ROOT_DIR = Path(__file__).resolve().parents[2]
+if str(ROOT_DIR) not in sys.path:
+    sys.path.insert(0, str(ROOT_DIR))
+
 from src.config import SETTINGS, TARGET_METRICS
 from src.utils.hopsworks_io import get_best_model_record, read_fg
 from src.utils.time_utils import to_karachi_str
